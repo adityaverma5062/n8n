@@ -1,0 +1,401 @@
+{
+  "name": "Brainrot Video Automation - FULLY AUTOMATED (Reddit to YouTube)",
+  "description": "Complete automation: Reddit → Script → Voiceover → Video Assembly → Upload to YouTube & Google Drive",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "cronExpression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "id": "1",
+      "name": "Scheduler (Daily 8 AM)",
+      "type": "n8n-nodes-base.cronTrigger",
+      "typeVersion": 1,
+      "position": [50, 150]
+    },
+    {
+      "parameters": {
+        "url": "https://www.reddit.com/r/memes/hot.json?limit=5",
+        "authentication": "none",
+        "method": "GET",
+        "options": {}
+      },
+      "id": "2",
+      "name": "Fetch Reddit Posts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [250, 150]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "posts",
+              "name": "posts",
+              "value": "={{ $node[\"Fetch Reddit Posts\"].json.data.children.map(c => ({ title: c.data.title, selftext: c.data.selftext || c.data.title, url: 'https://reddit.com' + c.data.permalink })) }}"
+            }
+          ]
+        }
+      },
+      "id": "3",
+      "name": "Parse Reddit Data",
+      "type": "n8n-nodes-base.assignmentOperator",
+      "typeVersion": 1,
+      "position": [450, 150]
+    },
+    {
+      "parameters": {
+        "messages": {
+          "values": [
+            {
+              "content": "Create a 3-minute brainrot video script from this Reddit post. Make it CHAOTIC, absurd, and overstimulating. Add [SOUND: laugh], [PAUSE: 2s], [TEXT: Important point] markers.\n\nReddit Post: {{ $node[\"Parse Reddit Data\"].json.posts[0].title }}\n\n{{ $node[\"Parse Reddit Data\"].json.posts[0].selftext }}\n\nFormat:\n[00:00-00:30] INTRO - Crazy hook\n[00:30-02:00] STORY - Build narrative\n[02:00-03:00] CLIMAX - Absurd twist\n[03:00-03:30] OUTRO - Final punchline\n\nMake it meme-worthy and addictive!"
+            }
+          ]
+        },
+        "model": "claude-3-5-sonnet-20241022",
+        "resource": "message",
+        "action": "create"
+      },
+      "id": "4",
+      "name": "Claude - Generate Script",
+      "type": "n8n-nodes-base.anthropic",
+      "typeVersion": 1,
+      "position": [650, 150]
+    },
+    {
+      "parameters": {
+        "text": "{{ $node[\"Claude - Generate Script\"].json.content[0].text }}",
+        "language": "en",
+        "name": "voiceover.mp3"
+      },
+      "id": "5",
+      "name": "Google TTS - Voiceover",
+      "type": "n8n-nodes-base.googleTextToSpeech",
+      "typeVersion": 1,
+      "position": [850, 150]
+    },
+    {
+      "parameters": {
+        "url": "https://www.pexels.com/api/v1/videos/search?query=minecraft+parkour&per_page=1&page=1",
+        "authentication": "headerAuth",
+        "method": "GET",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "{{ $env.PEXELS_API_KEY }}"
+            }
+          ]
+        }
+      },
+      "id": "6",
+      "name": "Pexels - Fetch B-Roll",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [850, 250]
+    },
+    {
+      "parameters": {
+        "url": "https://api.pixabay.com/videos/?q=meme+sound+effects&key={{ $env.PIXABAY_API_KEY }}&order=popular&per_page=1",
+        "authentication": "none",
+        "method": "GET"
+      },
+      "id": "7",
+      "name": "Pixabay - Sound Effects",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [850, 350]
+    },
+    {
+      "parameters": {
+        "command": "cd /tmp && ffmpeg -loop 1 -i <(curl -s '{{ $node[\"Pexels - Fetch B-Roll\"].json.videos[0].video_files[0].link }}' -o background.mp4 && cat background.mp4) -i voiceover.mp3 -c:v libx264 -c:a aac -pix_fmt yuv420p -shortest -b:v 5M -preset fast -y /tmp/brainrot_video_{{ $now.format('YYYY-MM-DD_HH-mm-ss') }}.mp4",
+        "timeout": 600
+      },
+      "id": "8",
+      "name": "FFmpeg - Assemble Video",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [1050, 200]
+    },
+    {
+      "parameters": {
+        "action": "upload",
+        "path": "/BrainrotAutomate/04_Videos",
+        "fileName": "brainrot_{{ $now.format('YYYY-MM-DD_HH-mm-ss') }}.mp4",
+        "binaryData": true
+      },
+      "id": "9",
+      "name": "Upload Video to Google Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [1250, 200]
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "operation": "upload",
+        "title": "{{ $node[\"Parse Reddit Data\"].json.posts[0].title }}",
+        "description": "🧠 BRAINROT VIDEO 🧠\\n\\nOriginal Post: {{ $node[\"Parse Reddit Data\"].json.posts[0].url }}\\n\\n#brainrot #viral #memes #funny #shorts #foryou #recommended\\n\\nFully AI-Generated Content",
+        "categoryId": "24",
+        "privacyStatus": "public",
+        "binaryData": true,
+        "tags": ["brainrot", "memes", "viral", "funny", "shorts", "ai", "automated"]
+      },
+      "id": "10",
+      "name": "YouTube - Upload Video",
+      "type": "n8n-nodes-base.youtube",
+      "typeVersion": 1,
+      "position": [1450, 200]
+    },
+    {
+      "parameters": {
+        "action": "upload",
+        "path": "/BrainrotAutomate/02_Scripts",
+        "fileName": "script_{{ $now.format('YYYY-MM-DD_HH-mm-ss') }}.txt",
+        "fileContent": "{{ $node[\"Claude - Generate Script\"].json.content[0].text }}"
+      },
+      "id": "11",
+      "name": "Save Script to Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [1050, 100]
+    },
+    {
+      "parameters": {
+        "action": "upload",
+        "path": "/BrainrotAutomate/03_Audio",
+        "fileName": "voiceover_{{ $now.format('YYYY-MM-DD_HH-mm-ss') }}.mp3",
+        "binaryData": true
+      },
+      "id": "12",
+      "name": "Upload Voiceover to Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [1050, 50]
+    },
+    {
+      "parameters": {
+        "documentId": "{{ $env.GOOGLE_SHEETS_ID }}",
+        "range": "'Brainrot Content'!A1",
+        "values": "={{ [[new Date().toISOString(), $node[\"Parse Reddit Data\"].json.posts[0].title, $node[\"Parse Reddit Data\"].json.posts[0].url, 'Completed', $node[\"9\"].json.webViewLink, $node[\"10\"].json.id]] }}"
+      },
+      "id": "13",
+      "name": "Log to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 2,
+      "position": [1650, 200]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "action": "create",
+        "model": "claude-3-5-sonnet-20241022",
+        "messages": {
+          "values": [
+            {
+              "content": "Generate a catchy YouTube title (max 60 chars) and hashtags for this brainrot video. Original post: {{ $node[\"Parse Reddit Data\"].json.posts[0].title }}"
+            }
+          ]
+        }
+      },
+      "id": "14",
+      "name": "Claude - Generate YouTube Title",
+      "type": "n8n-nodes-base.anthropic",
+      "typeVersion": 1,
+      "position": [1250, 350]
+    },
+    {
+      "parameters": {
+        "documentId": "{{ $env.GOOGLE_SHEETS_ID }}",
+        "range": "'Performance Tracking'!A1",
+        "values": "={{ [[new Date().toISOString(), $node[\"Parse Reddit Data\"].json.posts[0].title, 'Uploading', 'Pending']] }}"
+      },
+      "id": "15",
+      "name": "Initialize Performance Tracking",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 2,
+      "position": [1200, 500]
+    }
+  ],
+  "connections": {
+    "1": {
+      "main": [
+        [
+          {
+            "node": "2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2": {
+      "main": [
+        [
+          {
+            "node": "3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3": {
+      "main": [
+        [
+          {
+            "node": "4",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "6",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "7",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "15",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4": {
+      "main": [
+        [
+          {
+            "node": "5",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "14",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5": {
+      "main": [
+        [
+          {
+            "node": "12",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "6": {
+      "main": [
+        [
+          {
+            "node": "8",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "7": {
+      "main": [
+        [
+          {
+            "node": "8",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "8": {
+      "main": [
+        [
+          {
+            "node": "9",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "9": {
+      "main": [
+        [
+          {
+            "node": "10",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "10": {
+      "main": [
+        [
+          {
+            "node": "13",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "11": {
+      "main": [
+        [
+          {
+            "node": "8",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "12": {
+      "main": [
+        [
+          {
+            "node": "8",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "14": {
+      "main": [
+        [
+          {
+            "node": "10",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "timezone": "UTC"
+  },
+  "versionId": "brainrot-full-automation-v2",
+  "meta": {
+    "instanceId": null
+  }
+}
